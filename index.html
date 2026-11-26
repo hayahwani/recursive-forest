@@ -1,0 +1,769 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Recursive Forest</title>
+
+
+
+
+<style>
+body {
+  background: #0b101c;
+  color: #e0eee6;
+  font-family: Arial, sans-serif;
+  margin: 24px;
+}
+h1 { color: #93e9be; }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 20px;
+}
+canvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+.panel {
+  background: #192b32;
+  padding: 20px;
+  border-radius: 12px;
+}
+button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-top: 10px;
+  background: #93e9be;
+  color: #0b101c;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:hover { opacity: 0.8; }
+input { margin: 12px 0; }
+#queueDisplay {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.seed {
+  padding: 10px;
+  border-radius: 6px;
+  color: #101822;
+  font-size: 13px;
+}
+#status { color: #93e9be; }
+@media(max-width: 700px) {
+  .layout { grid-template-columns: 1fr; }
+}
+
+/* ENCHANTED FOREST — UI DESIGN */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: radial-gradient(
+    ellipse at top, #152b29, #0b101c 65%
+  );
+  font-family: 'Avenir Next', Arial, sans-serif;
+  margin: 32px;
+  color: #dce9e2;
+}
+
+h1 {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(32px, 4vw, 48px);
+  letter-spacing: 4px;
+  color: #a5e8c8;
+  margin-bottom: 8px;
+}
+
+h2, h3 {
+  font-weight: 500;
+  letter-spacing: 1px;
+}
+
+.layout {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+  align-items: start;
+}
+
+.panel {
+  background: rgba(25, 43, 50, 0.75);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(147, 233, 190, 0.18);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.25);
+}
+
+button {
+  background: rgba(147, 233, 190, 0.08);
+  color: #b5efd2;
+  border: 1px solid rgba(147, 233, 190, 0.3);
+  border-radius: 12px;
+  padding: 14px;
+  font-family: inherit;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+button:hover {
+  background: #93e9be;
+  color: #0b101c;
+  transform: translateY(-2px);
+  box-shadow: 0 0 20px rgba(147, 233, 190, 0.2);
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+#plantButton {
+  background: #93e9be;
+  color: #0b101c;
+}
+
+#resetButton {
+  color: #e7a5b5;
+  border-color: rgba(231, 165, 181, 0.25);
+}
+
+input[type="range"] {
+  accent-color: #93e9be;
+  width: 100%;
+  cursor: pointer;
+}
+
+input[type="color"] {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #45645b;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+canvas {
+  border-radius: 20px;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  body {
+    margin: 16px;
+  }
+}
+
+</style>
+</head>
+<body>
+
+<h1>THE RECURSIVE FOREST</h1>
+<p>Grow your own digital ecosystem.</p>
+
+<div class="layout">
+  <div>
+    <canvas id="scene"></canvas>
+    <h3>Waiting seeds — oldest first</h3>
+    <div id="queueDisplay"></div>
+    <p id="status">Your forest is waiting to grow.</p>
+  </div>
+
+  <div class="panel">
+    <h3>Customize seed</h3>
+
+    <label for="colour">Tree colour</label><br>
+    <input type="color" id="colour" value="#93e9be">
+    <br>
+
+    <label for="depth">
+      Branch depth: <span id="depthValue">4</span>
+    </label>
+    <input type="range" id="depth" min="1" max="6" value="4">
+
+    <button id="queueButton">Queue seed</button>
+    <button id="plantButton">Plant next seed</button>
+    <button id="undoButton">Undo planting</button>
+    <button id="resetButton">Reset forest</button>
+
+    <p>Trees planted: <span id="treeCount">0</span></p>
+    <p>Seeds waiting: <span id="seedCount">0</span></p>
+  </div>
+</div>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"
+    }
+  }
+  </script>
+<script type="module">
+
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+import { OrbitControls } from
+'https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/controls/OrbitControls.js';
+// SCENE SETUP — adapted from the course starter
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b101c);
+
+const camera = new THREE.PerspectiveCamera(
+  45, 16 / 9, 0.1, 100
+);
+
+camera.position.set(13, 11, 17);
+camera.lookAt(0, 2, 0);
+
+const renderer = new THREE.WebGLRenderer({
+  canvas: document.getElementById('scene'),
+  antialias: true
+});
+
+renderer.setPixelRatio(
+  Math.min(window.devicePixelRatio, 2)
+);
+// INTERACTIVE CAMERA CONTROLS
+
+const controls = new OrbitControls(
+  camera, renderer.domElement
+);
+
+controls.target.set(0, 2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.minDistance = 5;
+controls.maxDistance = 40;
+controls.maxPolarAngle = Math.PI / 2;
+
+controls.update();
+scene.add(new THREE.GridHelper(
+  16, 16, 0x526d62, 0x263b38
+));
+// DARK FOREST FLOOR
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(16, 16),
+  new THREE.MeshStandardMaterial({
+    color: 0x142820,
+    roughness: 0.95
+  })
+);
+
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.02;
+
+scene.add(ground);
+
+// FOREST FLOOR — GRASS AND MUSHROOMS
+
+const vegetation = new THREE.Group();
+
+// Small grass patches
+const grassMaterial = new THREE.MeshStandardMaterial({
+  color: 0x356b49
+});
+
+for (let i = 0; i < 180; i++) {
+
+  const height = 0.12 + Math.random() * 0.3;
+
+  const grass = new THREE.Mesh(
+    new THREE.ConeGeometry(0.035, height, 3),
+    grassMaterial
+  );
+
+  grass.position.set(
+    (Math.random() - 0.5) * 15,
+    height / 2,
+    (Math.random() - 0.5) * 15
+  );
+
+  grass.rotation.z = (Math.random() - 0.5) * 0.5;
+
+  vegetation.add(grass);
+}
+
+// Glowing mushrooms
+for (let i = 0; i < 25; i++) {
+
+  const mushroom = new THREE.Group();
+
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.05, 0.2, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xe8d9c5
+    })
+  );
+
+  stem.position.y = 0.1;
+
+  const mushroomColour = [
+    0xff88cc,
+    0x88ddff,
+    0xb388ff
+  ][Math.floor(Math.random() * 3)];
+
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(
+      0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2
+    ),
+    new THREE.MeshStandardMaterial({
+      color: mushroomColour,
+      emissive: mushroomColour,
+      emissiveIntensity: 1.2
+    })
+  );
+
+  cap.position.y = 0.2;
+
+  mushroom.add(stem, cap);
+
+  mushroom.position.set(
+    (Math.random() - 0.5) * 15,
+    0,
+    (Math.random() - 0.5) * 15
+  );
+
+  mushroom.scale.setScalar(
+    0.7 + Math.random() * 0.8
+  );
+
+  vegetation.add(mushroom);
+}
+
+scene.add(vegetation);
+
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+
+const light = new THREE.DirectionalLight(0xffffff, 2);
+light.position.set(5, 10, 5);
+scene.add(light);
+// ATMOSPHERE — STARRY NIGHT
+
+scene.fog = new THREE.FogExp2(0x0b101c, 0.018);
+
+const starPositions = [];
+
+for (let i = 0; i < 1500; i++) {
+  starPositions.push(
+    (Math.random() - 0.5) * 100,
+    Math.random() * 50 + 3,
+    (Math.random() - 0.5) * 100
+  );
+}
+
+const starGeometry = new THREE.BufferGeometry();
+
+starGeometry.setAttribute(
+  'position',
+  new THREE.Float32BufferAttribute(starPositions, 3)
+);
+
+const starMaterial = new THREE.PointsMaterial({
+  color: 0xc5e8df,
+  size: 0.09,
+  transparent: true,
+  opacity: 0.7
+});
+
+const stars = new THREE.Points(
+  starGeometry,
+  starMaterial
+);
+
+scene.add(stars);
+// FLOATING FIREFLIES
+
+const fireflies = [];
+
+for (let i = 0; i < 45; i++) {
+
+  const firefly = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 8, 8),
+    new THREE.MeshBasicMaterial({
+      color: 0xffdf80,
+      transparent: true,
+      opacity: 0.9
+    })
+  );
+
+  firefly.position.set(
+    (Math.random() - 0.5) * 16,
+    Math.random() * 5 + 0.3,
+    (Math.random() - 0.5) * 16
+  );
+
+  firefly.userData = {
+    origin: firefly.position.clone(),
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.3 + Math.random() * 0.6
+  };
+
+  scene.add(firefly);
+  fireflies.push(firefly);
+}
+// DATA STRUCTURES
+
+const queue = [];   // FIFO
+const history = []; // LIFO
+
+let nextSeedId = 1;
+
+const colourInput = document.getElementById('colour');
+const depthInput = document.getElementById('depth');
+
+depthInput.addEventListener('input', () => {
+  document.getElementById('depthValue').textContent =
+    depthInput.value;
+});
+
+// RECURSION — GENERATE TREE BRANCHES
+
+function growBranch(group, start, direction,
+                    length, radius, depth, material) {
+
+  // Base case: stop recursion
+  if (depth <= 0) {
+
+const leaf = new THREE.Mesh(
+  new THREE.SphereGeometry(0.12, 8, 8),
+  new THREE.MeshStandardMaterial({
+    color: material.color,
+    emissive: material.color,
+    emissiveIntensity: 1.5
+  })
+);
+
+leaf.position.copy(start);
+leaf.position.addScaledVector(direction, 0.08);
+leaf.scale.set(0.7, 1.4, 0.7);
+
+group.add(leaf);
+
+return;
+}
+
+  const end = start.clone().add(
+    direction.clone().multiplyScalar(length)
+  );
+
+  const geometry = new THREE.CylinderGeometry(
+    radius * 0.65, radius, length, 8
+  );
+
+  const branch = new THREE.Mesh(geometry, material);
+
+  branch.position.copy(start).add(end).multiplyScalar(0.5);
+
+  branch.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction
+  );
+
+  group.add(branch);
+
+  // Generate two smaller branches
+  for (let i = 0; i < 2; i++) {
+
+    const angle = 0.35 + Math.random() * 0.4;
+
+const axis = new THREE.Vector3(0, 1, 0);
+
+if (Math.abs(direction.y) > 0.95) {
+  axis.set(1, 0, 0);
+}
+
+axis.cross(direction).normalize();
+
+const newDirection = direction.clone()
+  .applyAxisAngle(axis, angle)
+  .applyAxisAngle(
+    direction,
+    i * Math.PI + Math.random() * 1.2
+  )
+  .normalize();
+
+
+    growBranch(
+      group,
+      end,
+      newDirection,
+      length * 0.72,
+      radius * 0.68,
+      depth - 1,
+      material
+    );
+  }
+}
+
+// CREATE A TREE
+
+function createTree(seed) {
+
+  const tree = new THREE.Group();
+
+  const material = new THREE.MeshStandardMaterial({
+    color: seed.colour,
+    emissive: seed.colour,
+    emissiveIntensity: 0.25
+  });
+
+  growBranch(
+    tree,
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    1.8,
+    0.16,
+    seed.depth,
+    material
+  );
+
+  // NATURAL TREE PLACEMENT
+
+let x, z;
+let attempts = 0;
+
+do {
+  x = (Math.random() - 0.5) * 13;
+  z = (Math.random() - 0.5) * 13;
+  attempts++;
+
+} while (
+  history.some(({ tree: existingTree }) =>
+    Math.hypot(
+      existingTree.position.x - x,
+      existingTree.position.z - z
+    ) < 2.5
+  ) && attempts < 100
+);
+
+tree.position.set(x, 0, z);
+
+tree.rotation.y = Math.random() * Math.PI * 2;
+
+  return tree;
+}
+
+// FIFO — ADD SEED
+
+function queueSeed() {
+
+  if (queue.length >= 16) {
+    updateInterface('The seed queue is full.');
+    return;
+  }
+
+  const seed = {
+    id: nextSeedId++,
+    colour: colourInput.value,
+    depth: Number(depthInput.value)
+  };
+
+  queue.push(seed);
+
+  updateInterface('Seed ' + seed.id + ' added to queue.');
+}
+
+// FIFO — PLANT OLDEST SEED
+
+function plantNext() {
+
+  if (queue.length === 0) {
+    updateInterface('No seeds waiting. Queue a seed first.');
+    return;
+  }
+
+  if (history.length >= 16) {
+    updateInterface('Forest is full. Undo or reset to continue.');
+    return;
+  }
+
+  const seed = queue.shift();
+  const tree = createTree(seed);
+
+  scene.add(tree);
+  // Start the tree at a tiny size
+tree.scale.setScalar(0.001);
+
+  history.push({ seed, tree });
+
+  updateInterface('Seed ' + seed.id + ' has grown!');
+}
+
+// LIFO — REMOVE MOST RECENT TREE
+
+function undoPlanting() {
+
+  if (history.length === 0) {
+    updateInterface('There are no trees to undo.');
+    return;
+  }
+
+  const last = history.pop();
+
+  scene.remove(last.tree);
+
+  disposeTree(last.tree);
+
+  updateInterface('Removed tree ' + last.seed.id + '.');
+}
+
+function disposeTree(tree) {
+
+  const materials = new Set();
+
+  tree.traverse(object => {
+    if (object.isMesh) {
+      object.geometry.dispose();
+      materials.add(object.material);
+    }
+  });
+
+  materials.forEach(material => material.dispose());
+}
+
+// RESET
+
+function resetForest() {
+
+  while (history.length > 0) {
+    const last = history.pop();
+    scene.remove(last.tree);
+    disposeTree(last.tree);
+  }
+
+  queue.length = 0;
+  nextSeedId = 1;
+
+  updateInterface('Your forest has been reset.');
+}
+
+// INTERFACE FEEDBACK
+
+function updateInterface(message) {
+
+  document.getElementById('treeCount').textContent =
+    history.length;
+
+  document.getElementById('seedCount').textContent =
+    queue.length;
+
+  document.getElementById('status').textContent =
+    message;
+
+  const display = document.getElementById('queueDisplay');
+
+  display.replaceChildren();
+
+  queue.forEach(seed => {
+
+    const item = document.createElement('div');
+
+    item.className = 'seed';
+    item.style.background = seed.colour;
+
+    item.textContent =
+      '#' + seed.id + ' | Depth ' + seed.depth;
+
+    display.appendChild(item);
+  });
+}
+
+// BUTTON EVENTS
+
+document.getElementById('queueButton')
+  .addEventListener('click', queueSeed);
+
+document.getElementById('plantButton')
+  .addEventListener('click', plantNext);
+
+document.getElementById('undoButton')
+  .addEventListener('click', undoPlanting);
+
+document.getElementById('resetButton')
+  .addEventListener('click', resetForest);
+
+// RENDERING
+
+function animate() {
+
+  // Animate fireflies
+const time = performance.now() * 0.001;
+
+fireflies.forEach(firefly => {
+  const { origin, phase, speed } = firefly.userData;
+
+  firefly.position.x =
+    origin.x + Math.sin(time * speed + phase) * 0.6;
+
+  firefly.position.y =
+    origin.y + Math.sin(time * speed + phase) * 0.25;
+
+  firefly.position.z =
+    origin.z + Math.cos(time * speed + phase) * 0.6;
+
+  firefly.material.opacity =
+    0.25 + 0.75 * (Math.sin(time * 2 + phase) + 1) / 2;
+});
+
+history.forEach(({ tree }) => {
+
+    // Gentle wind animation
+    tree.rotation.z =
+    Math.sin(time * 0.8 + tree.position.x) * 0.025;
+
+  tree.rotation.x =
+    Math.cos(time * 0.6 + tree.position.z) * 0.018;
+
+  if (tree.scale.x < 0.999) {
+    const growth = THREE.MathUtils.lerp(
+      tree.scale.x, 1, 0.035
+    );
+
+    tree.scale.setScalar(growth);
+  } else {
+    tree.scale.setScalar(1);
+  }
+
+});
+
+controls.update();
+renderer.render(scene, camera);
+}
+
+renderer.setAnimationLoop(animate);
+
+function resize() {
+
+  const width = document.getElementById('scene')
+    .parentElement.clientWidth;
+
+  const height = width * 9 / 16;
+
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+</script>
+</body>
+</html>
